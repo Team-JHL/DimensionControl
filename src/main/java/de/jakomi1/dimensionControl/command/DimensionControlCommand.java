@@ -30,7 +30,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.SortedSet;
-import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -249,6 +248,9 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
 
             refreshCustomDimensions();
             sendFormatted(sender, NamedTextColor.GRAY, "messages.success.add", fullName);
+        } catch (UnsupportedOperationException ex) {
+            plugin.getLogger().warning("World creation is not supported by this server implementation for '" + fullName + "'.");
+            sendFormatted(sender, NamedTextColor.RED, "messages.error.world_create_fail", fullName);
         } catch (Exception ex) {
             plugin.getLogger().warning("Failed to create world '" + fullName + "': " + ex.getMessage());
             sendFormatted(sender, NamedTextColor.RED, "messages.error.world_create_fail", fullName);
@@ -320,9 +322,13 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
         if (loaded != null) {
             try {
                 Bukkit.unloadWorld(loaded, false);
+            } catch (UnsupportedOperationException ex) {
+                plugin.getLogger().warning("World unload is not supported by this server implementation for '" + fullName + "'.");
+                sendFormatted(sender, NamedTextColor.RED, "messages.error.copy_error", "World unload is not supported on this server implementation.");
+                return;
             } catch (Throwable t) {
                 plugin.getLogger().warning("Failed to unload world '" + fullName + "': " + t.getMessage());
-                sendFormatted(sender, NamedTextColor.RED, "messages.error.copy_error", t.getMessage());
+                sendFormatted(sender, NamedTextColor.RED, "messages.error.copy_error", String.valueOf(t.getMessage()));
                 return;
             }
         }
