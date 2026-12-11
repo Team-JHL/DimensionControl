@@ -1,3 +1,6 @@
+## 1.2.1
+- added Folia as supported loader on Modrinth/CurseForge
+
 ## 1.2.0
 - updated support for Minecraft/Paper 26.3-26.4
 - added Folia support (`folia-supported: true`) with Folia-safe scheduling/teleports
