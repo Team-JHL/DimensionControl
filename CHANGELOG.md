@@ -1,9 +1,8 @@
 ## 1.2.0
-- added support for Minecraft 26.1 - 26.4 (Paper & Folia)
-- added Folia support with Folia-safe scheduling and teleports
+- added support for Minecraft 26.1 - 26.4 (Paper & Purpur)
+- improved scheduler handling and teleports for safer world operations
 - fixed dimension create/remove/reset/teleport to run on the correct global/async threads
 - improved reset flow so the dimension is recreated only after removal completes
-- added Folia as supported loader for Modrinth/CurseForge publishing
 
 ## 1.1.5
 - added auto description update
