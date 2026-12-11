@@ -48,7 +48,7 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
 
     private final JavaPlugin plugin;
     private final Map<String, String> messages;
-    private final SortedSet<String> customDimensions = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    private final SortedSet<String> customDimensions = new java.util.concurrent.ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
 
     public DimensionControlCommand() {
         this(DimensionControl.plugin, DimensionControl.messages);
@@ -110,9 +110,7 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
                 String name = args[1];
                 String presetOrSeed = args.length >= 3 ? String.join(" ", copyOfRange(args, 2, args.length)) : null;
 
-                removeDimension(sender, name);
-
-                Bukkit.getScheduler().runTaskLater(plugin, () -> addDimension(sender, name, presetOrSeed), 20L);
+                removeDimension(sender, name, () -> addDimension(sender, name, presetOrSeed));
                 return true;
             }
 
@@ -161,7 +159,7 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
                     .seed(seed);
 
             sendFormatted(sender, NamedTextColor.GRAY, "messages.warn.wait");
-            createWorldSync(sender, creator, fullName, null);
+            runGlobal(() -> createWorldSync(sender, creator, fullName, null));
             return true;
         }
 
@@ -177,7 +175,7 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
 
             sendFormatted(sender, NamedTextColor.GRAY, "messages.warn.wait");
 
-            createWorldSync(sender, creator, fullName, null);
+            runGlobal(() -> createWorldSync(sender, creator, fullName, null));
             return true;
         }
 
@@ -197,18 +195,18 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
                 .whenComplete((result, throwable) -> {
 
                     if (throwable != null) {
-                        Bukkit.getScheduler().runTask(plugin, () -> {
+                        runGlobal(() -> {
                             plugin.getLogger().warning(
                                     "Preset import failed: " + throwable.getMessage());
 
                             sendFormatted(sender, NamedTextColor.RED,
                                     "messages.error.copy_error",
-                                    throwable.getMessage());
+                                    String.valueOf(throwable.getMessage()));
                         });
                         return;
                     }
 
-                    Bukkit.getScheduler().runTask(plugin, () -> {
+                    runGlobal(() -> {
                         try {
                             WorldCreator creator = DimensionControl.dimensionUtils
                                     .createCreatorFromPreset(fullName, result.metadata());
@@ -258,37 +256,93 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
     }
 
     private boolean removeDimension(CommandSender sender, String dimensionName) {
+        return removeDimension(sender, dimensionName, null);
+    }
+
+    private boolean removeDimension(CommandSender sender, String dimensionName, Runnable afterRemoved) {
         String fullName = DIM_PREFIX + dimensionName;
+        Runnable work = () -> removeDimensionOnGlobal(sender, dimensionName, fullName, afterRemoved);
+        runGlobal(work);
+        return true;
+    }
+
+    private void removeDimensionOnGlobal(CommandSender sender, String dimensionName, String fullName, Runnable afterRemoved) {
         World world = Bukkit.getWorld(fullName);
 
         if (world != null) {
             World mainWorld = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
-            if (mainWorld != null) {
-                Location safe = mainWorld.getSpawnLocation().clone().add(0.5, 0.0, 0.5);
-                for (Player player : world.getPlayers()) {
-                    player.teleport(safe);
-                    sendFormatted(player, NamedTextColor.YELLOW, "messages.warn.teleported_player", dimensionName);
+            if (mainWorld == null) {
+                sendFormatted(sender, NamedTextColor.RED, "messages.error.world_create_fail", fullName);
+                return;
+            }
+
+            Location safe = mainWorld.getSpawnLocation().clone().add(0.5, 0.0, 0.5);
+            List<Player> players = new ArrayList<>(world.getPlayers());
+
+            if (players.isEmpty()) {
+                unloadAndDeleteDimension(sender, dimensionName, fullName, afterRemoved);
+                return;
+            }
+
+            List<java.util.concurrent.CompletableFuture<Boolean>> teleports = new ArrayList<>(players.size());
+            for (Player player : players) {
+                try {
+                    java.util.concurrent.CompletableFuture<Boolean> future = player.teleportAsync(safe);
+                    teleports.add(future.whenComplete((ok, ex) -> {
+                        if (Boolean.TRUE.equals(ok)) {
+                            sendFormatted(player, NamedTextColor.YELLOW, "messages.warn.teleported_player", dimensionName);
+                        }
+                    }));
+                } catch (Throwable t) {
+                    // Fallback for unexpected runtime environments
+                    try {
+                        player.teleport(safe);
+                        sendFormatted(player, NamedTextColor.YELLOW, "messages.warn.teleported_player", dimensionName);
+                        teleports.add(java.util.concurrent.CompletableFuture.completedFuture(true));
+                    } catch (Throwable ex) {
+                        teleports.add(java.util.concurrent.CompletableFuture.completedFuture(false));
+                    }
                 }
             }
 
-            Bukkit.unloadWorld(world, false);
+            java.util.concurrent.CompletableFuture
+                    .allOf(teleports.toArray(new java.util.concurrent.CompletableFuture[0]))
+                    .whenComplete((ignored, throwable) -> runGlobal(() ->
+                            unloadAndDeleteDimension(sender, dimensionName, fullName, afterRemoved)));
+            return;
         }
 
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        unloadAndDeleteDimension(sender, dimensionName, fullName, afterRemoved);
+    }
+
+    private void unloadAndDeleteDimension(CommandSender sender, String dimensionName, String fullName, Runnable afterRemoved) {
+        World loaded = Bukkit.getWorld(fullName);
+        if (loaded != null) {
+            try {
+                Bukkit.unloadWorld(loaded, false);
+            } catch (Throwable t) {
+                plugin.getLogger().warning("Failed to unload world '" + fullName + "': " + t.getMessage());
+                sendFormatted(sender, NamedTextColor.RED, "messages.error.copy_error", t.getMessage());
+                return;
+            }
+        }
+
+        runAsync(() -> {
             try {
                 DimensionControl.dimensionUtils.deleteDimensionData(fullName);
 
-                Bukkit.getScheduler().runTask(plugin, () -> {
+                runGlobal(() -> {
                     refreshCustomDimensions();
                     sendFormatted(sender, NamedTextColor.GRAY, "messages.success.remove", fullName);
+                    if (afterRemoved != null) {
+                        DimensionControl.scheduler.global().runDelayed(afterRemoved, 20L);
+                    }
                 });
             } catch (Exception ex) {
-                Bukkit.getScheduler().runTask(plugin, () ->
+                runGlobal(() ->
                         sendFormatted(sender, NamedTextColor.RED, "messages.error.copy_error", ex.getMessage()));
             }
         });
-
-        return true;
     }
 
     private boolean teleportToDimension(CommandSender sender, String[] args) {
@@ -338,7 +392,17 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
             }
         }
 
-        target.teleport(destination);
+        final Location dest = destination;
+        try {
+            target.teleportAsync(dest).whenComplete((ok, ex) -> {
+                if (ex != null || Boolean.FALSE.equals(ok)) {
+                    runGlobal(() -> sendFormatted(sender, NamedTextColor.RED, "messages.error.dim_not_loaded", fullName));
+                }
+            });
+        } catch (Throwable t) {
+            // Defensive fallback
+            target.teleport(dest);
+        }
         return true;
     }
 
@@ -578,6 +642,23 @@ public class DimensionControlCommand implements CommandExecutor, TabCompleter {
             return Long.parseLong(value);
         } catch (Exception ex) {
             return null;
+        }
+    }
+
+    private void runGlobal(Runnable task) {
+        try {
+            DimensionControl.scheduler.global().run(task);
+        } catch (Throwable t) {
+            // Defensive fallback
+            Bukkit.getScheduler().runTask(plugin, task);
+        }
+    }
+
+    private void runAsync(Runnable task) {
+        try {
+            DimensionControl.scheduler.async().runNow(task);
+        } catch (Throwable t) {
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
         }
     }
 

@@ -1,8 +1,8 @@
 name: DimensionControl
 version: '${version}'
 main: de.jakomi1.dimensionControl.DimensionControl
-api-version: '26.1.2'
-folia-supported: false
+api-version: '26.3'
+folia-supported: true
 
 commands:
   dimension:

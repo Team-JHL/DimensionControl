@@ -218,6 +218,15 @@ public final class DimensionUtils {
         return Bukkit.unloadWorld(world, save);
     }
 
+    public boolean isOnGlobalRegionThread() {
+        try {
+            return Bukkit.isGlobalTickThread();
+        } catch (Throwable ignored) {
+            // Older/non-Folia APIs may not expose this method.
+            return Bukkit.isPrimaryThread();
+        }
+    }
+
     public CompletableFuture<PresetImportResult> importPresetAsync(String presetName, String fullWorldName) {
         return CompletableFuture.supplyAsync(() -> {
             try {
@@ -298,7 +307,16 @@ public final class DimensionUtils {
     }
 
     private Executor asyncExecutor() {
-        return runnable -> Bukkit.getScheduler().runTaskAsynchronously(plugin, runnable);
+        return runnable -> {
+            try {
+                de.jakomi1.dimensionControl.DimensionControl.scheduler.async().runNow(() -> runnable.run());
+            } catch (Throwable t) {
+                // Defensive fallback (should not happen when plugin is enabled)
+                Thread thread = new Thread(runnable, "dimensioncontrol-async");
+                thread.setDaemon(true);
+                thread.start();
+            }
+        };
     }
 
     private Path resolvePresetFolder(String presetName) throws IOException {

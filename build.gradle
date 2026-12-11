@@ -39,7 +39,7 @@ repositories {
 
 
 dependencies {
-    paperweight.paperDevBundle("26.1.2.build.+")
+    paperweight.paperDevBundle("26.4.build.+")
 
     implementation("com.cjcrafter:foliascheduler:0.8.0")
     implementation("org.bstats:bstats-bukkit:3.2.1")
@@ -49,7 +49,7 @@ dependencies {
 
 tasks {
     runServer {
-        minecraftVersion("26.1.2")
+        minecraftVersion("26.4")
     }
 }
 

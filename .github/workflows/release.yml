@@ -93,7 +93,7 @@ jobs:
           fi
 
           LOADERS_RAW="${LOADERS_RAW:-paper,spigot,bukkit,purpur,folia}"
-          GAMES_RAW="${GAMES_RAW:-1.8.8,1.9.X,1.10.X,1.11.X,1.12.X,1.13.X,1.14.X,1.15.X,1.16.X,1.17.X,1.18.X,1.19.X,1.20.X,1.21.X,26.1.X,26.2}"
+          GAMES_RAW="${GAMES_RAW:-1.8.8,1.9.X,1.10.X,1.11.X,1.12.X,1.13.X,1.14.X,1.15.X,1.16.X,1.17.X,1.18.X,1.19.X,1.20.X,1.21.X,26.1.X,26.2,26.3,26.4}"
           CHANGELOG_FILE="${CHANGELOG_FILE:-CHANGELOG.md}"
           JAVA_VERSION="${JAVA_VERSION:-21}"
 
@@ -233,7 +233,7 @@ jobs:
           version: ${{ steps.cfg.outputs.VERSION }}
           version-type: release
 
-          changelog: ${{ steps.changelog.outputs.MARKDOWN }}
+          changelog: ${{ steps.changelog.outputs.HTML }}
           curseforge-changelog: ${{ steps.changelog.outputs.HTML }}
 
           loaders: ${{ steps.cfg.outputs.LOADERS }}
