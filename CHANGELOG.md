@@ -1,11 +1,9 @@
-## 1.2.1
-- added Folia as supported loader on Modrinth/CurseForge
-
 ## 1.2.0
-- updated support for Minecraft/Paper 26.3-26.4
-- added Folia support (`folia-supported: true`) with Folia-safe scheduling/teleports
-- fixed dimension create/remove/reset/teleport to run on the correct global/async schedulers
-- improved reset flow to recreate the dimension only after removal completes
+- added support for Minecraft 26.1 - 26.4 (Paper & Folia)
+- added Folia support with Folia-safe scheduling and teleports
+- fixed dimension create/remove/reset/teleport to run on the correct global/async threads
+- improved reset flow so the dimension is recreated only after removal completes
+- added Folia as supported loader for Modrinth/CurseForge publishing
 
 ## 1.1.5
 - added auto description update
